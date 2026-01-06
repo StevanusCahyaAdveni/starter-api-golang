@@ -51,6 +51,8 @@ Project ini menggunakan Clean Architecture dengan layer:
    - Request/response interceptors
    - Logging
    - CORS
+   - Rate limiting (360 req/min per IP)
+   - Recovery (panic handling)
    - Authentication (bisa ditambahkan)
 
 7. **Config** (config/)
@@ -98,7 +100,11 @@ starterApiGo/
 │
 ├── middleware/
 │   ├── logger.go                    # Request logging middleware
-│   └── cors.go                      # CORS handling middleware
+│   ├── cors.go                      # CORS handling middleware
+│   └── ratelimiter.go               # Rate limiting middleware (360 req/min per IP)
+│       ├── NewRateLimiter()         # Create custom limiter
+│       ├── RateLimit()              # Global middleware function
+│       └── Middleware()             # Per-route middleware
 │
 ├── models/
 │   └── product.go                   # Example: Product model
@@ -154,12 +160,14 @@ starterApiGo/
 - **MySQL** - Database
 - **Gorilla Mux** - HTTP router
 - **Go MySQL Driver** - Database driver
+- **x/time/rate** - Token bucket rate limiter
 
 ### Dependencies (go.mod)
 ```go
 require (
     github.com/go-sql-driver/mysql v1.8.1  // MySQL driver
     github.com/gorilla/mux v1.8.1          // HTTP router
+    golang.org/x/time v0.14.0              // Rate limiter
 )
 ```
 
@@ -186,7 +194,7 @@ func NewProductHandler(repo repositories.ProductRepository) *ProductHandler {
 ```
 
 ### 3. Middleware Chain
-Request → Logger → Recovery → CORS → Handler → Response
+Request → Logger → Recovery → CORS → RateLimit → Handler → Response
 
 ### 4. Standard Response Format
 Semua response menggunakan format konsisten:
@@ -348,7 +356,122 @@ size, err := helpers.GetFileSize(filePath)
 
 ---
 
-## 📝 CARA MENAMBAH MODULE BARU
+## �️ RATE LIMITING IMPLEMENTATION
+
+### Overview
+Project ini menggunakan Token Bucket algorithm via `golang.org/x/time/rate` untuk rate limiting.
+
+**Default Configuration:**
+- **Limit**: 360 requests per minute per IP address
+- **Burst**: 360 (allows temporary bursts)
+- **Tracking**: Per IP address (supports X-Forwarded-For for proxies)
+- **Cleanup**: Automatic cleanup every 5 minutes
+
+### How It Works
+
+1. **Token Bucket Algorithm:**
+   - Each IP gets a bucket with tokens
+   - Each request consumes 1 token
+   - Tokens refill at rate: 360/60 = 6 tokens/second
+   - Max burst capacity: 360 tokens
+
+2. **IP Tracking:**
+   - Extracts IP from X-Forwarded-For (proxy)
+   - Falls back to X-Real-IP
+   - Falls back to RemoteAddr
+
+3. **Response:**
+   - Success: Request proceeds normally
+   - Exceeded: HTTP 429 (Too Many Requests)
+
+### Usage Examples
+
+**Global Rate Limiting (Applied to ALL endpoints):**
+```go
+// routes/routes.go
+router.Use(middleware.RateLimit)
+```
+
+**Per-Endpoint Rate Limiting:**
+```go
+// Apply to specific route
+api.HandleFunc("/api/products", middleware.RateLimit(handler.GetAll)).Methods("GET")
+```
+
+**Custom Rate Limiter:**
+```go
+// Create custom limiter (100 requests/minute)
+customLimiter := middleware.NewRateLimiter(100)
+
+// Apply to specific routes
+api.HandleFunc("/api/special", customLimiter.Middleware(handler.Special)).Methods("GET")
+```
+
+**Multiple Rate Limiters:**
+```go
+// Different limits for different endpoints
+publicLimiter := middleware.NewRateLimiter(60)   // 60/min for public
+premiumLimiter := middleware.NewRateLimiter(600) // 600/min for premium
+
+api.HandleFunc("/api/public", publicLimiter.Middleware(handler.Public)).Methods("GET")
+api.HandleFunc("/api/premium", premiumLimiter.Middleware(handler.Premium)).Methods("GET")
+```
+
+### Testing Rate Limiting
+
+**Using cURL (Linux/Mac):**
+```bash
+# Send 10 requests rapidly
+for i in {1..10}; do curl http://localhost:8080/api/products; done
+```
+
+**Using PowerShell (Windows):**
+```powershell
+# Send 10 requests rapidly
+1..10 | ForEach-Object { Invoke-WebRequest http://localhost:8080/api/products }
+```
+
+**Expected Response when exceeded:**
+```
+HTTP/1.1 429 Too Many Requests
+Rate limit exceeded. Maximum 360 requests per minute allowed.
+```
+
+### Customization
+
+**Change Global Limit:**
+```go
+// middleware/ratelimiter.go
+var globalRateLimiter = NewRateLimiter(720) // Change to 720 req/min
+```
+
+**Disable for Health Check:**
+```go
+// routes/routes.go
+router.HandleFunc("/health", healthHandler).Methods("GET") // No rate limit
+api := router.PathPrefix("/api").Subrouter()
+api.Use(middleware.RateLimit) // Rate limit only /api/* routes
+```
+
+**Add Whitelist (Advanced):**
+```go
+// middleware/ratelimiter.go - modify getVisitor()
+var whitelist = []string{"127.0.0.1", "::1"}
+
+func (rl *RateLimiter) getVisitor(ip string) *rate.Limiter {
+    // Check whitelist
+    for _, whiteIP := range whitelist {
+        if strings.Contains(ip, whiteIP) {
+            return rate.NewLimiter(rate.Inf, 0) // Unlimited
+        }
+    }
+    // Normal rate limiting...
+}
+```
+
+---
+
+## �📝 CARA MENAMBAH MODULE BARU
 
 ### Step-by-Step Guide
 
@@ -782,7 +905,7 @@ php -S localhost:8000
 - [ ] Set environment variables
 - [ ] Update CORS allowed origins
 - [ ] Add authentication middleware
-- [ ] Add rate limiting
+- [x] Rate limiting (DONE - 360 req/min)
 - [ ] Setup logging to file
 - [ ] Add health check monitoring
 - [ ] Setup database migrations
@@ -860,11 +983,11 @@ Ketika programmer bertanya tentang project ini:
 
 ## 📊 PROJECT STATISTICS
 
-- **Total Files**: ~15 Go files + 2 PHP files
-- **Lines of Code**: ~2000+ lines
+- **Total Files**: ~16 Go files + 2 PHP files
+- **Lines of Code**: ~2200+ lines
 - **Helper Functions**: 30+ functions
 - **API Endpoints**: 9 endpoints
-- **Middleware**: 3 middleware
+- **Middleware**: 4 middleware (Logger, CORS, RateLimit, Recovery)
 - **Design Patterns**: 4 patterns (Repository, DI, Middleware, Standard Response)
 
 ---

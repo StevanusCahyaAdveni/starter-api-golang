@@ -20,7 +20,8 @@ starterApiGo/
 │   └── fileupload.go          # Upload & compress file functions
 ├── middleware/
 │   ├── logger.go              # Request logging middleware
-│   └── cors.go                # CORS middleware
+│   ├── cors.go                # CORS middleware
+│   └── ratelimiter.go         # Rate limiting middleware (360 req/min)
 ├── models/
 │   └── product.go             # Contoh model Product
 ├── repositories/
@@ -33,6 +34,24 @@ starterApiGo/
 ├── main.go                    # Entry point
 └── go.mod                     # Dependencies
 ```
+
+---
+
+---
+
+## ✨ Features
+
+- ✅ **CRUD Operations** - Complete Create, Read, Update, Delete
+- ✅ **File Upload** - Image upload with validation
+- ✅ **File Compression** - ZIP compression functionality
+- ✅ **Search & Filter** - Search products by keyword
+- ✅ **Input Validation** - Comprehensive validation helpers
+- ✅ **CORS Support** - Cross-Origin Resource Sharing enabled
+- ✅ **Request Logging** - Automatic request/response logging
+- ✅ **Rate Limiting** - 360 requests/minute per IP address
+- ✅ **Error Recovery** - Panic recovery middleware
+- ✅ **Standardized Responses** - Consistent JSON response format
+- ✅ **Clean Architecture** - Maintainable & scalable structure
 
 ---
 
@@ -84,6 +103,8 @@ go run main.go
 ```
 
 Server akan berjalan di: **http://localhost:8080**
+
+**Note:** Semua endpoint dilindungi dengan rate limiting (360 requests/minute per IP).
 
 ---
 
@@ -646,7 +667,55 @@ Semua response menggunakan format standard:
 
 ---
 
-## 🔧 Konfigurasi
+## �️ Rate Limiting
+
+Project ini sudah dilengkapi dengan **rate limiting middleware** untuk melindungi API dari abuse dan overload.
+
+### Configuration
+
+- **Limit**: 360 requests per minute per IP
+- **Algorithm**: Token Bucket (via `golang.org/x/time/rate`)
+- **Tracking**: Per IP address dengan support untuk proxy headers
+- **Response**: HTTP 429 (Too Many Requests) ketika limit terlampaui
+
+### How It Works
+
+Rate limiter akan:
+1. Track setiap request berdasarkan IP address
+2. Allow maksimal 360 requests per minute per IP
+3. Return error 429 jika limit terlampaui
+4. Auto-cleanup visitor map setiap 5 menit
+
+### Usage
+
+**Already Applied Globally** (semua endpoint terlindungi):
+```go
+// routes/routes.go
+router.Use(middleware.RateLimit)
+```
+
+**Custom Rate Limit** untuk endpoint tertentu:
+```go
+// 100 requests/minute untuk endpoint special
+customLimiter := middleware.NewRateLimiter(100)
+api.HandleFunc("/special", customLimiter.Middleware(handler)).Methods("GET")
+```
+
+**Testing:**
+```powershell
+# Windows - send 10 rapid requests
+1..10 | ForEach-Object { curl.exe http://localhost:8080/api/products }
+```
+
+When exceeded:
+```json
+HTTP/1.1 429 Too Many Requests
+Rate limit exceeded. Maximum 360 requests per minute allowed.
+```
+
+---
+
+## �🔧 Konfigurasi
 
 Semua konfigurasi ada di **config/config.go**. Bisa menggunakan environment variables atau default values:
 
@@ -669,6 +738,7 @@ Semua konfigurasi ada di **config/config.go**. Bisa menggunakan environment vari
 require (
     github.com/go-sql-driver/mysql v1.8.1  // MySQL driver
     github.com/gorilla/mux v1.8.1          // HTTP router
+    golang.org/x/time v0.14.0              // Rate limiter
 )
 ```
 
@@ -682,9 +752,11 @@ Install dengan: `go mod tidy`
 2. **Database Migration**: Buat migration files untuk manage schema
 3. **Logging**: Improve logging dengan library seperti `logrus` atau `zap`
 4. **Authentication**: Tambahkan JWT middleware untuk protected endpoints
-5. **Rate Limiting**: Tambahkan rate limiter untuk mencegah abuse
+5. **Rate Limiting**: ✅ Already implemented (360 req/min)
 6. **Docker**: Buat Dockerfile untuk deployment
 7. **Testing**: Tambahkan unit tests dan integration tests
+8. **Monitoring**: Add monitoring dengan Prometheus/Grafana
+9. **CORS**: Update allowed origins untuk production (lihat middleware/cors.go)
 
 ---
 

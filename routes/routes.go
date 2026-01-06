@@ -18,6 +18,7 @@ func SetupRoutes(productHandler *handlers.ProductHandler) http.Handler {
 	router.Use(middleware.Logger)
 	router.Use(middleware.Recovery)
 	router.Use(middleware.CORS)
+	router.Use(middleware.RateLimit) // Rate limiting: 360 requests per minute
 	
 	// API routes
 	api := router.PathPrefix("/api").Subrouter()

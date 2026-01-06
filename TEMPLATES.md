@@ -2,6 +2,29 @@
 
 ## 🎯 Template untuk Membuat Module Baru
 
+### Quick Reference: Middleware
+
+**Rate Limiting (Global - semua endpoint):**
+```go
+// routes/routes.go
+router.Use(middleware.RateLimit) // 360 requests/minute
+```
+
+**Rate Limiting (Per Endpoint):**
+```go
+// routes/routes.go
+api.HandleFunc("/special", middleware.RateLimit(handler.Method)).Methods("GET")
+```
+
+**Custom Rate Limiter:**
+```go
+// middleware/custom.go
+customLimiter := middleware.NewRateLimiter(100) // 100 requests/minute
+api.HandleFunc("/vip", customLimiter.Middleware(handler.Method)).Methods("GET")
+```
+
+---
+
 ### 1. Model Template
 
 ```go
@@ -487,6 +510,31 @@ helpers.BadRequestResponse(w, "message")
 helpers.NotFoundResponse(w, "message")
 helpers.InternalServerErrorResponse(w, "message")
 helpers.ValidationErrorResponse(w, errors)
+```
+
+### Validation
+
+```go
+helpers.ValidateRequired(value, "Field")
+helpers.ValidateEmail(email)
+helpers.ValidatePhone(phone, "ID") // ID, US, etc
+helpers.ValidateMinLength(str, 5, "Field")
+helpers.ValidateMaxLength(str, 100, "Field")
+helpers.SanitizeString(input)
+```
+
+### Rate Limiting
+
+```go
+// Global (all endpoints) - di routes.go
+router.Use(middleware.RateLimit)
+
+// Per route
+api.HandleFunc("/endpoint", middleware.RateLimit(handler.Method)).Methods("GET")
+
+// Custom rate limit
+customLimiter := middleware.NewRateLimiter(100) // 100 req/min
+api.HandleFunc("/special", customLimiter.Middleware(handler.Method)).Methods("GET")
 ```
 
 ### Validation
