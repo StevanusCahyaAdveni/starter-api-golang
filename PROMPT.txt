@@ -1,0 +1,886 @@
+# STARTER PROJECT CONTEXT - GO REST API
+
+## 📋 OVERVIEW
+Ini adalah starter template production-ready untuk membuat REST API dengan Go (Golang) dan MySQL. Project ini sudah dilengkapi dengan struktur folder yang terorganisir dengan baik menggunakan Clean Architecture pattern, helper functions yang reusable, dan contoh implementasi CRUD lengkap dengan file upload dan compress.
+
+---
+
+## 🎯 TUJUAN PROJECT
+Template ini dibuat untuk:
+- Mempercepat development REST API dengan Go
+- Menyediakan struktur code yang clean dan maintainable
+- Menyediakan helper functions yang siap pakai
+- Memberikan contoh best practices dalam Go development
+- Memudahkan programmer untuk copy-paste pattern yang sudah ada
+
+---
+
+## 🏗️ ARSITEKTUR PROJECT
+
+### Clean Architecture Pattern
+Project ini menggunakan Clean Architecture dengan layer:
+
+1. **Models** (models/)
+   - Domain entities
+   - Struct untuk database tables
+   - Input/Output DTOs
+
+2. **Repositories** (repositories/)
+   - Data access layer
+   - Semua operasi database
+   - Interface untuk dependency injection
+
+3. **Handlers** (handlers/)
+   - HTTP request handlers
+   - Business logic layer
+   - Validasi input
+   - Response formatting
+
+4. **Routes** (routes/)
+   - API routing configuration
+   - Middleware registration
+   - Centralized endpoint management
+
+5. **Helpers** (helpers/)
+   - Reusable functions
+   - Response formatters
+   - Validation utilities
+   - File operations
+
+6. **Middleware** (middleware/)
+   - Request/response interceptors
+   - Logging
+   - CORS
+   - Authentication (bisa ditambahkan)
+
+7. **Config** (config/)
+   - Application configuration
+   - Environment variables handling
+
+8. **Database** (database/)
+   - Database connection
+   - Connection pooling
+
+---
+
+## 📁 STRUKTUR FOLDER DETAIL
+
+```
+starterApiGo/
+│
+├── config/
+│   └── config.go                    # Configuration & env variables management
+│
+├── database/
+│   └── mysql.go                     # MySQL connection dengan pooling
+│
+├── helpers/
+│   ├── response.go                  # Standard JSON response helpers
+│   │   ├── SuccessResponse()
+│   │   ├── CreatedResponse()
+│   │   ├── ErrorResponse()
+│   │   ├── ValidationErrorResponse()
+│   │   └── PaginatedResponse()
+│   │
+│   ├── validation.go                # Validation & sanitization functions
+│   │   ├── ValidateRequired()
+│   │   ├── ValidateEmail()
+│   │   ├── ValidatePhone()
+│   │   ├── SanitizeString()
+│   │   └── ValidationErrors struct
+│   │
+│   └── fileupload.go                # File operations
+│       ├── UploadFile()
+│       ├── UploadMultipleFiles()
+│       ├── DeleteFile()
+│       ├── CompressFiles()
+│       └── CompressDirectory()
+│
+├── middleware/
+│   ├── logger.go                    # Request logging middleware
+│   └── cors.go                      # CORS handling middleware
+│
+├── models/
+│   └── product.go                   # Example: Product model
+│       ├── Product struct
+│       └── ProductInput struct
+│
+├── repositories/
+│   └── product_repository.go        # Example: Product repository
+│       ├── Interface: ProductRepository
+│       ├── Create()
+│       ├── GetByID()
+│       ├── GetAll()
+│       ├── Update()
+│       ├── Delete()
+│       └── Search()
+│
+├── handlers/
+│   └── product_handler.go           # Example: Product HTTP handlers
+│       ├── GetAll()
+│       ├── GetByID()
+│       ├── Create()
+│       ├── Update()
+│       ├── Delete()
+│       ├── Search()
+│       ├── UploadImage()
+│       └── CompressAllImages()
+│
+├── routes/
+│   └── routes.go                    # Centralized routing
+│       └── SetupRoutes()
+│
+├── uploads/                         # Upload directory (auto-created)
+│   ├── products/                    # Product images
+│   └── zips/                        # Compressed files
+│
+├── main.go                          # Application entry point
+├── go.mod                           # Go dependencies
+├── .env.example                     # Environment variables example
+│
+├── README.md                        # Main documentation
+├── TEMPLATES.md                     # Copy-paste code templates
+│
+├── test-api.php                     # PHP CLI testing script
+└── test-api-form.php                # PHP web interface for testing
+```
+
+---
+
+## 🔧 TEKNOLOGI & DEPENDENCIES
+
+### Core Technologies
+- **Go 1.25.5** - Programming language
+- **MySQL** - Database
+- **Gorilla Mux** - HTTP router
+- **Go MySQL Driver** - Database driver
+
+### Dependencies (go.mod)
+```go
+require (
+    github.com/go-sql-driver/mysql v1.8.1  // MySQL driver
+    github.com/gorilla/mux v1.8.1          // HTTP router
+)
+```
+
+---
+
+## 🎨 DESIGN PATTERNS USED
+
+### 1. Repository Pattern
+Memisahkan business logic dari data access layer.
+```go
+type ProductRepository interface {
+    Create(product *models.Product) error
+    GetByID(id int) (*models.Product, error)
+    // ... other methods
+}
+```
+
+### 2. Dependency Injection
+Handler menerima repository via constructor.
+```go
+func NewProductHandler(repo repositories.ProductRepository) *ProductHandler {
+    return &ProductHandler{repo: repo}
+}
+```
+
+### 3. Middleware Chain
+Request → Logger → Recovery → CORS → Handler → Response
+
+### 4. Standard Response Format
+Semua response menggunakan format konsisten:
+```json
+{
+  "success": true/false,
+  "message": "...",
+  "data": {...},
+  "error": "..." (jika ada)
+}
+```
+
+---
+
+## 🚀 API ENDPOINTS
+
+### Products CRUD
+- **GET** `/api/products` - Get all products
+- **GET** `/api/products/{id}` - Get product by ID
+- **POST** `/api/products` - Create new product
+- **PUT** `/api/products/{id}` - Update product
+- **DELETE** `/api/products/{id}` - Delete product
+- **GET** `/api/products/search?q=keyword` - Search products
+
+### File Operations
+- **POST** `/api/products/{id}/upload` - Upload product image
+- **POST** `/api/products/compress` - Compress all images to ZIP
+
+### System
+- **GET** `/health` - Health check endpoint
+
+---
+
+## 💡 HELPER FUNCTIONS GUIDE
+
+### Response Helpers (helpers/response.go)
+
+**Success Responses:**
+```go
+helpers.SuccessResponse(w, data, "Success message")
+helpers.CreatedResponse(w, data, "Created message")
+helpers.SimpleSuccessResponse(w, "Success message")
+```
+
+**Error Responses:**
+```go
+helpers.ErrorResponse(w, statusCode, "Error message")
+helpers.BadRequestResponse(w, "Bad request message")
+helpers.NotFoundResponse(w, "Not found message")
+helpers.InternalServerErrorResponse(w, "Server error")
+helpers.UnauthorizedResponse(w, "Unauthorized")
+```
+
+**Validation Error:**
+```go
+helpers.ValidationErrorResponse(w, validationErrors)
+```
+
+**Paginated Response:**
+```go
+pagination := helpers.Pagination{
+    CurrentPage: 1,
+    PerPage: 10,
+    Total: 100,
+    TotalPages: 10,
+}
+helpers.PaginatedSuccessResponse(w, data, pagination, "Success")
+```
+
+### Validation Helpers (helpers/validation.go)
+
+**Basic Validation:**
+```go
+// Required field
+ok, msg := helpers.ValidateRequired(value, "FieldName")
+if !ok {
+    // handle error
+}
+
+// Email validation
+if !helpers.ValidateEmail(email) {
+    // invalid email
+}
+
+// Phone validation (Indonesian format)
+if !helpers.ValidatePhone(phone) {
+    // invalid phone
+}
+
+// Positive number
+ok, msg := helpers.ValidatePositive(price, "Price")
+
+// Min/Max length
+ok, msg := helpers.ValidateMinLength(password, 8, "Password")
+ok, msg := helpers.ValidateMaxLength(name, 100, "Name")
+```
+
+**Validation Errors Collection:**
+```go
+validationErrors := helpers.NewValidationErrors()
+validationErrors.Add("name", "Name is required")
+validationErrors.Add("email", "Invalid email format")
+
+if validationErrors.HasErrors() {
+    helpers.ValidationErrorResponse(w, validationErrors)
+    return
+}
+```
+
+**Sanitization:**
+```go
+// Sanitize string (remove dangerous chars)
+clean := helpers.SanitizeString(input)
+
+// Sanitize filename
+safe := helpers.SanitizeFilename(filename)
+```
+
+### File Upload Helpers (helpers/fileupload.go)
+
+**Upload Single File:**
+```go
+allowedTypes := []string{".jpg", ".jpeg", ".png", ".pdf"}
+filePath, err := helpers.UploadFile(file, header, uploadDir, allowedTypes)
+```
+
+**Upload Multiple Files:**
+```go
+filePaths, err := helpers.UploadMultipleFiles(files, uploadDir, allowedTypes)
+```
+
+**Delete File:**
+```go
+err := helpers.DeleteFile(filePath)
+```
+
+**Compress Files to ZIP:**
+```go
+filePaths := []string{"file1.jpg", "file2.jpg"}
+err := helpers.CompressFiles(filePaths, "output.zip")
+```
+
+**Compress Directory:**
+```go
+err := helpers.CompressDirectory("./uploads", "backup.zip")
+```
+
+**Check File Exists:**
+```go
+if helpers.FileExists(filePath) {
+    // file exists
+}
+```
+
+**Get File Size:**
+```go
+size, err := helpers.GetFileSize(filePath)
+```
+
+---
+
+## 📝 CARA MENAMBAH MODULE BARU
+
+### Step-by-Step Guide
+
+#### 1. Buat Model
+File: `models/user.go`
+```go
+package models
+
+type User struct {
+    ID    int    `json:"id"`
+    Name  string `json:"name"`
+    Email string `json:"email"`
+}
+
+type UserInput struct {
+    Name  string `json:"name"`
+    Email string `json:"email"`
+}
+```
+
+#### 2. Buat Repository
+File: `repositories/user_repository.go`
+```go
+package repositories
+
+import (
+    "database/sql"
+    "starterApiGo/models"
+)
+
+type UserRepository interface {
+    Create(user *models.User) error
+    GetByID(id int) (*models.User, error)
+    // ... other methods
+}
+
+type userRepository struct {
+    db *sql.DB
+}
+
+func NewUserRepository(db *sql.DB) UserRepository {
+    return &userRepository{db: db}
+}
+
+func (r *userRepository) Create(user *models.User) error {
+    query := `INSERT INTO users (name, email) VALUES (?, ?)`
+    result, err := r.db.Exec(query, user.Name, user.Email)
+    // ... handle result
+    return nil
+}
+// ... implement other methods
+```
+
+#### 3. Buat Handler
+File: `handlers/user_handler.go`
+```go
+package handlers
+
+import (
+    "net/http"
+    "starterApiGo/helpers"
+    "starterApiGo/models"
+    "starterApiGo/repositories"
+)
+
+type UserHandler struct {
+    repo repositories.UserRepository
+}
+
+func NewUserHandler(repo repositories.UserRepository) *UserHandler {
+    return &UserHandler{repo: repo}
+}
+
+func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
+    var input models.UserInput
+    // ... decode, validate, create
+    helpers.CreatedResponse(w, user, "User created")
+}
+// ... implement other handlers
+```
+
+#### 4. Update Routes
+File: `routes/routes.go`
+```go
+func SetupRoutes(productHandler *handlers.ProductHandler, userHandler *handlers.UserHandler) http.Handler {
+    // ... existing code
+    
+    // User routes
+    api.HandleFunc("/users", userHandler.GetAll).Methods("GET")
+    api.HandleFunc("/users/{id}", userHandler.GetByID).Methods("GET")
+    api.HandleFunc("/users", userHandler.Create).Methods("POST")
+    // ... other routes
+    
+    return router
+}
+```
+
+#### 5. Update main.go
+File: `main.go`
+```go
+func main() {
+    // ... existing code
+    
+    // Initialize repositories
+    productRepo := repositories.NewProductRepository(database.GetDB())
+    userRepo := repositories.NewUserRepository(database.GetDB())  // ADD THIS
+    
+    // Initialize handlers
+    productHandler := handlers.NewProductHandler(productRepo, cfg.UploadDir, cfg.AllowedTypes)
+    userHandler := handlers.NewUserHandler(userRepo)  // ADD THIS
+    
+    // Setup routes
+    router := routes.SetupRoutes(productHandler, userHandler)  // UPDATE THIS
+    
+    // ... rest of code
+}
+```
+
+### Template Files
+
+Semua template code sudah tersedia di **TEMPLATES.md**:
+- Model template
+- Repository template (dengan CRUD lengkap)
+- Handler template (dengan validasi)
+- Examples: pagination, transaction, etc.
+
+**TEMPLATES.md = Copy-paste ready code!**
+
+---
+
+## 🔒 SECURITY FEATURES
+
+1. **Input Sanitization**
+   - SQL injection prevention via sanitization
+   - XSS prevention via HTML encoding
+
+2. **File Upload Security**
+   - File type validation
+   - Filename sanitization
+   - Path traversal prevention
+   - File size limit
+
+3. **Validation**
+   - Input validation sebelum database operations
+   - Type checking
+   - Required field checking
+
+4. **Error Handling**
+   - Panic recovery middleware
+   - Proper error responses
+   - No sensitive info leak
+
+---
+
+## ⚙️ CONFIGURATION
+
+### Environment Variables
+File: `.env.example` (copy ke `.env`)
+
+```bash
+SERVER_PORT=8080
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_password
+DB_NAME=go_starter
+UPLOAD_DIR=./uploads
+MAX_UPLOAD_SIZE=10485760
+```
+
+### Config Management
+File: `config/config.go`
+
+Support environment variables dengan fallback ke default values:
+```go
+cfg := config.GetConfig()
+// cfg.ServerPort
+// cfg.DBHost
+// cfg.DBPassword
+// ... etc
+```
+
+---
+
+## 🧪 TESTING
+
+### 1. Testing via cURL (Command Line)
+```bash
+# Create
+curl -X POST http://localhost:8080/api/products \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Product","price":100000,"stock":10}'
+
+# Get All
+curl http://localhost:8080/api/products
+
+# Get by ID
+curl http://localhost:8080/api/products/1
+
+# Search
+curl "http://localhost:8080/api/products/search?q=laptop"
+```
+
+### 2. Testing via PHP (CLI)
+```bash
+php test-api.php
+```
+Output: Detailed test results untuk semua endpoints
+
+### 3. Testing via PHP (Web Interface)
+```bash
+php -S localhost:8000
+# Buka: http://localhost:8000/test-api-form.php
+```
+Interface: HTML form dengan tampilan modern untuk test API
+
+### 4. Testing via Postman/Insomnia
+Import endpoints dari README.md ke Postman/Insomnia collection
+
+---
+
+## 📚 DOCUMENTATION FILES
+
+1. **README.md**
+   - Overview project
+   - Quick start guide
+   - API endpoints documentation
+   - Testing guide (cURL & PHP)
+   - How to extend
+
+2. **TEMPLATES.md**
+   - Copy-paste code templates
+   - Model template
+   - Repository template
+   - Handler template
+   - Example implementations
+   - Helper functions cheat sheet
+
+3. **PROMPT.txt** (file ini)
+   - Comprehensive project context
+   - Architecture explanation
+   - Design patterns
+   - Complete guide untuk AI
+
+4. **.env.example**
+   - Environment variables template
+
+---
+
+## 🎓 BEST PRACTICES IMPLEMENTED
+
+1. **Clean Code**
+   - Descriptive naming
+   - Single responsibility
+   - DRY (Don't Repeat Yourself)
+
+2. **Error Handling**
+   - Always check errors
+   - Return meaningful error messages
+   - Use standard error responses
+
+3. **Validation**
+   - Validate all inputs
+   - Sanitize user data
+   - Use validation helpers
+
+4. **Database**
+   - Use prepared statements (SQL injection prevention)
+   - Connection pooling
+   - Proper transaction handling
+
+5. **API Design**
+   - RESTful conventions
+   - Standard HTTP methods
+   - Consistent response format
+   - Proper status codes
+
+6. **File Organization**
+   - Clear folder structure
+   - Separation of concerns
+   - Easy to navigate
+
+---
+
+## 🔄 COMMON USE CASES
+
+### Use Case 1: Membuat endpoint GET dengan filter
+```go
+// Repository
+func (r *repository) GetFiltered(status string) ([]Model, error) {
+    query := `SELECT * FROM table WHERE status = ?`
+    rows, err := r.db.Query(query, status)
+    // ... handle rows
+}
+
+// Handler
+func (h *handler) GetFiltered(w http.ResponseWriter, r *http.Request) {
+    status := r.URL.Query().Get("status")
+    items, err := h.repo.GetFiltered(status)
+    helpers.SuccessResponse(w, items, "Success")
+}
+```
+
+### Use Case 2: Upload file dengan validasi
+```go
+// Parse form
+r.ParseMultipartForm(10 << 20) // 10MB
+
+// Get file
+file, header, err := r.FormFile("file")
+defer file.Close()
+
+// Validate
+allowedTypes := []string{".jpg", ".png", ".pdf"}
+if !helpers.ValidateFileExtension(header.Filename, allowedTypes) {
+    helpers.BadRequestResponse(w, "Invalid file type")
+    return
+}
+
+// Upload
+filePath, err := helpers.UploadFile(file, header, "./uploads", allowedTypes)
+```
+
+### Use Case 3: Pagination
+```go
+// Parse query params
+page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+if page < 1 { page = 1 }
+perPage := 10
+offset := (page - 1) * perPage
+
+// Query
+query := `SELECT * FROM table LIMIT ? OFFSET ?`
+rows, _ := db.Query(query, perPage, offset)
+
+// Count
+var total int64
+db.QueryRow("SELECT COUNT(*) FROM table").Scan(&total)
+
+// Response
+pagination := helpers.Pagination{
+    CurrentPage: page,
+    PerPage: perPage,
+    Total: total,
+    TotalPages: int((total + int64(perPage) - 1) / int64(perPage)),
+}
+helpers.PaginatedSuccessResponse(w, items, pagination, "Success")
+```
+
+---
+
+## 🚨 TROUBLESHOOTING
+
+### Problem: Database connection error
+**Solution:**
+1. Cek MySQL service running
+2. Verify credentials di config/config.go
+3. Cek database sudah dibuat
+4. Test: `mysql -u root -p`
+
+### Problem: File upload failed
+**Solution:**
+1. Cek folder uploads/ ada dan writable
+2. Verify file extension allowed
+3. Check file size < MAX_UPLOAD_SIZE
+4. Verify multipart form parsing
+
+### Problem: Port already in use
+**Solution:**
+1. Change SERVER_PORT di config
+2. Kill process: `netstat -ano | findstr :8080`
+3. Use different port
+
+### Problem: CORS error dari frontend
+**Solution:**
+1. Cek middleware CORS enabled
+2. Update allowed origins di middleware/cors.go
+3. Test dengan browser extension untuk disable CORS
+
+---
+
+## 💻 DEVELOPMENT WORKFLOW
+
+### 1. Initial Setup
+```bash
+# Clone project
+git clone <repo>
+
+# Install dependencies
+go mod tidy
+
+# Setup database
+mysql -u root -p
+CREATE DATABASE go_starter;
+
+# Update config
+# Edit config/config.go atau .env
+
+# Run
+go run main.go
+```
+
+### 2. Adding New Feature
+```bash
+# 1. Create model
+# 2. Create repository with interface
+# 3. Create handler
+# 4. Add routes
+# 5. Update main.go
+# 6. Test dengan PHP atau cURL
+```
+
+### 3. Testing
+```bash
+# Run server
+go run main.go
+
+# Test CLI
+php test-api.php
+
+# Test Web
+php -S localhost:8000
+# Open: http://localhost:8000/test-api-form.php
+```
+
+---
+
+## 🎯 PRODUCTION DEPLOYMENT CHECKLIST
+
+- [ ] Change database credentials
+- [ ] Set environment variables
+- [ ] Update CORS allowed origins
+- [ ] Add authentication middleware
+- [ ] Add rate limiting
+- [ ] Setup logging to file
+- [ ] Add health check monitoring
+- [ ] Setup database migrations
+- [ ] Add unit tests
+- [ ] Add integration tests
+- [ ] Setup CI/CD pipeline
+- [ ] Configure firewall
+- [ ] Setup SSL/TLS
+- [ ] Add request validation middleware
+- [ ] Setup backup strategy
+- [ ] Add monitoring (Prometheus, etc)
+
+---
+
+## 📞 SUPPORT & RESOURCES
+
+### File References
+- **Main Docs**: README.md
+- **Code Templates**: TEMPLATES.md
+- **Config Example**: .env.example
+- **Test Scripts**: test-api.php, test-api-form.php
+
+### Key Files to Understand
+1. `main.go` - Entry point
+2. `config/config.go` - Configuration
+3. `database/mysql.go` - DB connection
+4. `helpers/*.go` - Reusable functions
+5. `repositories/product_repository.go` - Example repository
+6. `handlers/product_handler.go` - Example handler
+
+---
+
+## 🤖 UNTUK AI ASSISTANT
+
+Ketika programmer bertanya tentang project ini:
+
+1. **Jika ditanya tentang struktur:**
+   - Jelaskan Clean Architecture pattern
+   - Sebutkan layer: Models → Repository → Handler → Routes
+   - Berikan contoh dari product module
+
+2. **Jika ditanya cara menambah endpoint:**
+   - Refer ke TEMPLATES.md
+   - Follow step-by-step: Model → Repository → Handler → Routes → main.go
+   - Gunakan product sebagai contoh
+
+3. **Jika ditanya tentang helper functions:**
+   - Jelaskan 3 kategori: response, validation, fileupload
+   - Berikan contoh penggunaan dari handlers/product_handler.go
+   - List semua available functions
+
+4. **Jika ditanya cara testing:**
+   - Sebutkan 3 cara: cURL, PHP CLI, PHP Web
+   - Jelaskan test-api.php untuk automated testing
+   - Jelaskan test-api-form.php untuk interactive testing
+
+5. **Jika ditanya tentang security:**
+   - Input sanitization dengan helpers.SanitizeString()
+   - File upload validation
+   - Prepared statements untuk SQL injection prevention
+   - Validation sebelum database operations
+
+6. **Jika ditanya cara extend:**
+   - Copy pattern dari product module
+   - Use templates dari TEMPLATES.md
+   - Follow same structure untuk consistency
+
+7. **Jika ada error:**
+   - Check database connection
+   - Verify config/credentials
+   - Check middleware chain
+   - Review validation logic
+
+---
+
+## 📊 PROJECT STATISTICS
+
+- **Total Files**: ~15 Go files + 2 PHP files
+- **Lines of Code**: ~2000+ lines
+- **Helper Functions**: 30+ functions
+- **API Endpoints**: 9 endpoints
+- **Middleware**: 3 middleware
+- **Design Patterns**: 4 patterns (Repository, DI, Middleware, Standard Response)
+
+---
+
+## ✅ READY TO USE
+
+Project ini **SIAP DIGUNAKAN** untuk:
+- ✅ Rapid API development
+- ✅ Learning Go REST API
+- ✅ Production starter template
+- ✅ Team collaboration
+- ✅ Scalable architecture
+
+**Copy, customize, dan mulai develop!** 🚀
+
+---
+
+Last Updated: January 6, 2026
+Version: 1.0.0
